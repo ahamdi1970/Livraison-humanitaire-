@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Confirmation de livraison</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Livraisons">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0f6b5c">
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--fg:#14232b;--mut:#566a70;--line:#d3dedc;--acc:#0f6b5c;--acct:#fff;--attente:#8a5f00;--present:#17753f;--absent:#b02f2f;--voisin:#245f9f;--injoignable:#5d676a;--livre:#5b3fb0;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1719;--card:#172326;--fg:#e6eeee;--mut:#9ab0b4;--line:#2a3b3f;--acc:#4cc2ac;--acct:#06201b;--attente:#e8b84a;--present:#5fd08a;--absent:#f08a8a;--voisin:#7fb1ec;--injoignable:#a9b4b7;--livre:#b6a2f2;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1719;--card:#172326;--fg:#e6eeee;--mut:#9ab0b4;--line:#2a3b3f;--acc:#4cc2ac;--acct:#06201b;--attente:#e8b84a;--present:#5fd08a;--absent:#f08a8a;--voisin:#7fb1ec;--injoignable:#a9b4b7;--livre:#b6a2f2;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:11;background:var(--bg);border-bottom:2px solid var(--fg)}
+h1{font-size:20px;margin:0;padding:10px 14px 6px}
+h2{font-size:18px;margin:0 0 6px}
+nav{display:flex}
+nav button{flex:1;padding:12px 4px;border:0;border-bottom:4px solid transparent;background:none;color:var(--mut);font:inherit;font-weight:700;cursor:pointer}
+nav button.on{color:var(--fg);border-bottom-color:var(--acc)}
+main{max-width:720px;margin:0 auto;padding:12px 12px 48px}
+section{padding:10px 0 18px;border-bottom:1px solid var(--line)}
+.mut{color:var(--mut)}.sm{font-size:14px}
+.row{background:var(--card);border-left:8px solid var(--c,var(--line));border-radius:6px;padding:10px 12px;margin-bottom:10px}
+.top{display:flex;justify-content:space-between;gap:8px;cursor:pointer}
+.st{font-weight:700;color:var(--c);white-space:nowrap}
+.acts,.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px}
+.btn{display:inline-block;padding:10px 14px;border-radius:8px;border:2px solid var(--acc);background:transparent;color:var(--acc);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.btn.big{display:block;text-align:center;background:var(--acc);color:var(--acct);margin:10px 0 14px;padding:14px}
+.danger{color:var(--absent);border-color:var(--absent)}
+.chip{padding:7px 11px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--fg);font:inherit;font-size:15px;cursor:pointer}
+.chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+label{display:block;font-size:15px;color:var(--mut);margin:10px 0}
+input,select,textarea{display:block;width:100%;margin-top:4px;padding:11px;border:1px solid var(--mut);border-radius:8px;background:var(--card);color:var(--fg);font:inherit}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
+.sums{display:flex;justify-content:space-around;text-align:center;padding:8px 0 16px}
+.sums b{display:block;font-size:30px}
+.pv{margin-top:10px;padding:10px;border-radius:8px;background:var(--card);white-space:pre-wrap}
+.link{background:none;border:0;padding:8px 0;font:inherit;font-weight:700;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><h1 id="ttl"></h1><nav id="nav"></nav></header>
+<main id="app"></main>
+<script>
+(function(){
+const KEY="livraisons-v1";
+const DEF={asso:"Oummah31",lot:"",date:"",creneau:"14 h – 18 h"};
+const ST={attente:"En attente",present:"Présent(e)",absent:"Absent(e)",voisin:"Voisin",injoignable:"Injoignable",livre:"Livré"};
+const KS=Object.keys(ST);
+let S={cfg:{...DEF},c:[]},tab="prep",flt="tous",open=null,wipe=false,msg="";
+try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);S={cfg:{...DEF,...(o.cfg||{})},c:o.c||[]}}}catch(e){}
+if(S.c.length)tab="contacts";
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+const key=s=>(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+function phone(t){let d=(t||"").replace(/[^\d+]/g,"");if(!d)return "";if(d[0]=="+")return d;if(d.startsWith("00"))return "+"+d.slice(2);if(d[0]=="0")return "+33"+d.slice(1);if(d.length==9)return "+33"+d;return d}
+const fd=l=>{const d=S.cfg.date;if(!d)return l=="ar"?"قريبًا":l=="en"?"soon":"prochainement";return new Date(d+"T12:00:00").toLocaleDateString(l=="ar"?"ar":l=="en"?"en-GB":"fr-FR",{weekday:"long",day:"numeric",month:"long"})};
+function text(c,rel){
+  const a=S.cfg.asso,d=fd(c.langue),h=S.cfg.creneau,p=c.prenom||c.nom;
+  if(c.langue=="ar")return `${rel?"تذكير: ":""}السلام عليكم ${p}، معكم جمعية ${a}. سنمرّ لتسليمكم يوم ${d} بين ${h}. هل ستكونون حاضرين؟ أجيبوا: 1 = نعم، 2 = لا، 3 = جار سيستلم (اذكروا اسمه ورقم بابه).`;
+  if(c.langue=="en")return `${rel?"Reminder: ":""}Hello ${p}, this is ${a}. We will deliver to you on ${d} between ${h}. Will you be home? Reply 1 = Yes, 2 = No, 3 = A neighbour will receive it (please give their name and door number).`;
+  return `${rel?"Rappel : ":""}Bonjour ${p}, ici l’association ${a}. Nous passerons vous livrer le ${d} entre ${h}. Serez-vous présent(e) ? Répondez 1 = Oui, 2 = Non, 3 = Un voisin réceptionne (indiquez son prénom et sa porte).`;
+}
+const smsUrl=c=>`sms:${c.tel}?&body=${encodeURIComponent(text(c,c.sent))}`;
+const waUrl=c=>`https://wa.me/${c.tel.replace(/\D/g,"")}?text=${encodeURIComponent(text(c,c.sent))}`;
+
+function parse(txt){
+  const rows=txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  if(!rows.length)return [];
+  const sep=rows[0].includes("\t")?"\t":rows[0].includes(";")?";":",";
+  const cells=rows.map(r=>r.split(sep).map(x=>x.trim().replace(/^"|"$/g,"")));
+  let m={nom:0,prenom:1,adresse:2,cp:3,ville:4,tel:5,porte:-1,langue:-1};
+  const h=cells[0].map(key);
+  if(h.includes("nom")){
+    m={nom:-1,prenom:-1,adresse:-1,cp:-1,ville:-1,tel:-1,porte:-1,langue:-1};
+    h.forEach((x,i)=>{
+      if(x=="nom")m.nom=i;else if(x=="prenom")m.prenom=i;else if(x=="adresse")m.adresse=i;
+      else if(x=="cp")m.cp=i;else if(x=="ville")m.ville=i;else if(x=="langue")m.langue=i;
+      else if(/^tel/.test(x)&&m.tel<0)m.tel=i;else if(/porte|appart|etage/.test(x))m.porte=i;
+    });
+    cells.shift();
+  }
+  return cells.map(r=>{
+    const g=k=>m[k]>=0?(r[m[k]]||""):"",l=key(g("langue"));
+    return {id:uid(),nom:g("nom").toUpperCase(),prenom:g("prenom"),adr:g("adresse"),cp:g("cp"),ville:g("ville"),tel:phone(g("tel")),porte:g("porte"),langue:/^(ar|arabe)/.test(l)?"ar":/^(en|ang)/.test(l)?"en":"fr",statut:"attente",voisin:"",note:"",sent:0};
+  }).filter(c=>c.nom||c.prenom);
+}
+function imp(){
+  const rows=parse($("#paste").value);
+  let n=0;
+  rows.forEach(r=>{if(!S.c.some(c=>c.nom==r.nom&&c.tel==r.tel&&c.adr==r.adr)){S.c.push(r);n++}});
+  msg=`${n} contact(s) ajouté(s)`+(rows.length-n?`, ${rows.length-n} doublon(s) ignoré(s)`:"")+".";
+  save();if(n)tab="contacts";render();
+}
+
+function rPrep(){
+  const f=S.cfg;
+  return `<section><h2>Distribution</h2>
+  <label>Association<input data-c="asso" value="${esc(f.asso)}"></label>
+  <label>Lot ou tournée<input data-c="lot" value="${esc(f.lot)}" placeholder="Ex. Lot 10.3 Purpan"></label>
+  <div class="grid"><label>Date<input type="date" data-c="date" value="${esc(f.date)}"></label>
+  <label>Créneau<input data-c="creneau" value="${esc(f.creneau)}"></label></div>
+  <div class="mut sm">Aperçu du message (aussi en arabe et en anglais, selon le contact)</div><div class="pv" id="pv"></div></section>
+  <section><h2>Importer la liste</h2>
+  <p class="mut sm">Copiez les lignes de votre tableau (Excel, Sheets) et collez-les ici. Ordre des colonnes : Nom, Prénom, Adresse, CP, Ville, Tel1. Avec une ligne d’en-tête, l’ordre est libre et vous pouvez ajouter Porte et Langue.</p>
+  <textarea id="paste" rows="6" placeholder="NOM;Prénom;Adresse;CP;Ville;Tel1"></textarea>
+  <button class="btn big" data-a="imp">Importer les contacts</button><div class="sm">${esc(msg)}</div></section>
+  <section><h2>Données</h2><p class="mut sm">La liste reste enregistrée sur cet appareil uniquement. Effacez-la après chaque distribution.</p>
+  <textarea id="bk" rows="3" placeholder="Collez ici une sauvegarde pour la restaurer"></textarea><div class="acts"><button class="btn" data-a="bkc">Copier la sauvegarde</button><button class="btn" data-a="bkr">Restaurer</button></div><div class="sm" id="bkm"></div><button class="btn danger" data-a="wipe">${wipe?"Confirmer : tout effacer":"Effacer toutes les données"}</button></section>`;
+}
+
+async function bkc(){const j=JSON.stringify(S),m=$("#bkm");try{await navigator.clipboard.writeText(j);m.textContent="Sauvegarde copiée. Collez-la dans une note protégée, puis supprimez-la après usage."}catch(e){$("#bk").value=j;$("#bk").select();m.textContent="Copiez le texte affiché."}}
+function bkr(){try{const o=JSON.parse($("#bk").value);if(!Array.isArray(o.c))throw 0;S={cfg:{...DEF,...(o.cfg||{})},c:o.c};save();tab="contacts";render()}catch(e){$("#bkm").textContent="Sauvegarde illisible."}}
+function vtext(c,r){return `Bonjour ${r.prenom||r.nom}, ici l’association ${S.cfg.asso}. ${c.prenom||c.nom} sera absent(e) le ${fd("fr")} : pouvez-vous réceptionner son colis en plus du vôtre ? Répondez 1 = Oui, 2 = Non.`}
+function vbox(c,cands,same){
+  const r=c.vid&&c.vid!="autre"?S.c.find(x=>x.id==c.vid):null;
+  const opts=cands.map(x=>`<option value="${x.id}" ${c.vid==x.id?"selected":""}>${esc(x.prenom+" "+x.nom)}${x.porte?" · "+esc(x.porte):""}${key(x.adr)==same?"":" ("+esc(x.adr)+")"}${x.statut=="attente"?" · en attente":""}</option>`).join("");
+  let h=`<label>Voisin qui réceptionne<select data-f="vid" data-id="${c.id}"><option value="">Choisir dans la liste…</option>${opts}<option value="autre" ${c.vid=="autre"?"selected":""}>Autre voisin (hors liste)</option></select></label>`;
+  if(c.vid=="autre"||(!c.vid&&c.voisin))h+=`<label>Nom, porte, téléphone<input data-f="voisin" data-id="${c.id}" value="${esc(c.voisin)}"></label>`;
+  if(r){
+    h+=`<div class="acts"><button class="chip ${c.vok?"on":""}" data-a="vok" data-id="${c.id}">${c.vok?"Voisin d’accord":"Voisin pas encore d’accord"}</button>`;
+    if(r.tel)h+=`<a class="btn" href="sms:${r.tel}?&body=${encodeURIComponent(vtext(c,r))}">Prévenir ${esc(r.prenom||r.nom)}</a>`;
+    h+=`</div>`;
+  }
+  return h;
+}
+function card(c){
+  const o=open==c.id;
+  const same=key(c.adr),cands=S.c.filter(x=>x.id!=c.id&&(x.statut=="present"||x.statut=="attente")).sort((a,b)=>((key(a.adr)==same?0:2)+(a.statut=="present"?0:1))-((key(b.adr)==same?0:2)+(b.statut=="present"?0:1)));
+  const sent=c.sent?`<div class="mut sm">Message envoyé le ${new Date(c.sent).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</div>`:"";
+  return `<div class="row" style="--c:var(--${c.statut})">
+  <div class="top" data-a="tg" data-id="${c.id}"><div><b>${esc(c.nom)} ${esc(c.prenom)}</b><div class="mut sm">${esc(c.adr)}${c.porte?", "+esc(c.porte):""}</div></div><span class="st">${ST[c.statut]}</span></div>
+  <div class="acts">${c.tel?`<a class="btn" data-a="sent" data-id="${c.id}" href="${smsUrl(c)}">${c.sent?"Relancer":"SMS"}</a><a class="btn" data-a="sent" data-id="${c.id}" href="${waUrl(c)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn" href="tel:${c.tel}">Appeler</a>`:`<span class="mut">Pas de numéro</span>`}</div>
+  ${sent}
+  <div class="chips">${KS.map(s=>`<button class="chip ${c.statut==s?"on":""}" data-a="st" data-id="${c.id}" data-v="${s}">${ST[s]}</button>`).join("")}</div>
+  ${c.statut=="voisin"?vbox(c,cands,same):""}
+  ${o?`<div class="grid"><label>Porte ou étage<input data-f="porte" data-id="${c.id}" value="${esc(c.porte)}"></label><label>Langue<select data-f="langue" data-id="${c.id}"><option value="fr" ${c.langue=="fr"?"selected":""}>Français</option><option value="ar" ${c.langue=="ar"?"selected":""}>العربية</option><option value="en" ${c.langue=="en"?"selected":""}>English</option></select></label></div>
+  <label>Note<input data-f="note" data-id="${c.id}" value="${esc(c.note)}"></label>
+  <button class="link danger" data-a="del" data-id="${c.id}">Supprimer ce contact</button>`:""}
+  </div>`;
+}
+function rContacts(){
+  if(!S.c.length)return `<section><h2>Aucun contact</h2><p class="mut">Importez votre liste dans l’onglet « Préparer ».</p></section>`;
+  const cnt=s=>s=="tous"?S.c.length:S.c.filter(c=>c.statut==s).length;
+  const todo=S.c.filter(c=>!c.sent&&c.tel),next=todo[0];
+  const chips=["tous",...KS].map(s=>`<button class="chip ${flt==s?"on":""}" data-a="flt" data-v="${s}">${s=="tous"?"Tous":ST[s]} ${cnt(s)}</button>`).join("");
+  const go=next?`<a class="btn big" data-a="sent" data-id="${next.id}" href="${smsUrl(next)}">Envoyer à ${esc(next.prenom||next.nom)} (${todo.length} à contacter)</a>`:`<p class="mut">Tous les messages sont envoyés. Notez les réponses reçues par SMS ci-dessous.</p>`;
+  return `${go}<div class="chips">${chips}</div>`+S.c.filter(c=>flt=="tous"||c.statut==flt).map(card).join("");
+}
+function rLiv(){
+  const k2=c=>key(c.adr)+"|"+(c.porte||"");
+  const go=S.c.filter(c=>c.statut=="present"||c.statut=="voisin").sort((a,b)=>k2(a)<k2(b)?-1:1);
+  const rest=S.c.filter(c=>["attente","absent","injoignable"].includes(c.statut));
+  let h=`<div class="sums"><div><b>${go.length}</b>à livrer</div><div><b>${S.c.filter(c=>c.statut=="livre").length}</b>livrés</div><div><b>${rest.length}</b>à relancer</div></div>`;
+  const rcv=c=>{const r=c.statut=="voisin"&&c.vid&&c.vid!="autre"?S.c.find(x=>x.id==c.vid):null;return r||c};
+  const g={};go.forEach(c=>{const r=rcv(c),k=key(r.adr)+"|"+(r.porte||"")+"|"+r.id;(g[k]=g[k]||{r,a:[]}).a.push(c)});
+  Object.keys(g).sort().forEach(k=>{const {r,a}=g[k],away=r.statut=="voisin",who=away?(r.voisin||"voisin à préciser")+" (voisin de "+r.prenom+")":r.prenom+" "+r.nom,ok=["present","livre","voisin"].includes(r.statut);h+=`<section><b>${esc(r.adr)}${r.porte&&!away?", "+esc(r.porte):""}</b><div class="mut sm">Sonner chez ${esc(who)}${ok?"":" ⚠ présence non confirmée"} · ${a.length} colis</div>`+a.map(c=>`<div class="line"><div>${c.id==r.id&&!away?"Son colis":"Colis de "+esc(c.prenom)+" "+esc(c.nom)}${c.id!=r.id&&!c.vok?`<div class="mut sm">Voisin à confirmer</div>`:""}</div><button class="btn" data-a="st" data-id="${c.id}" data-v="livre">Livré</button></div>`).join("")+`</section>`});
+  if(!go.length)h+=`<p class="mut">Aucune livraison confirmée pour l’instant.</p>`;
+  if(rest.length)h+=`<section><h2>Sans confirmation</h2>`+rest.map(c=>`<div class="line"><div>${esc(c.prenom)} ${esc(c.nom)}<div class="sm" style="color:var(--${c.statut})">${ST[c.statut]}</div></div>${c.tel?`<a class="btn" href="tel:${c.tel}">Appeler</a>`:""}</div>`).join("")+`</section>`;
+  return h;
+}
+function pv(){const e=$("#pv");if(e)e.textContent=text({prenom:"Karim",nom:"",langue:"fr"})}
+function render(){
+  const y=window.scrollY;
+  $("#ttl").textContent="Livraisons · "+S.cfg.asso+(S.cfg.lot?" · "+S.cfg.lot:"");
+  $("#nav").innerHTML=[["prep","Préparer"],["contacts","Contacts"],["liv","Livraison"]].map(([k,l])=>`<button class="${tab==k?"on":""}" data-a="tab" data-v="${k}">${l}</button>`).join("");
+  $("#app").innerHTML=tab=="prep"?rPrep():tab=="contacts"?rContacts():rLiv();
+  pv();window.scrollTo(0,y);
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-a]");if(!t)return;
+  const a=t.dataset.a,id=t.dataset.id,c=S.c.find(x=>x.id==id);
+  if(a=="tab"){tab=t.dataset.v;wipe=false;window.scrollTo(0,0);render()}
+  else if(a=="flt"){flt=t.dataset.v;render()}
+  else if(a=="tg"){open=open==id?null:id;render()}
+  else if(a=="st"&&c){c.statut=t.dataset.v;save();render()}
+  else if(a=="sent"&&c){c.sent=Date.now();save();setTimeout(render,500)}
+  else if(a=="imp")imp();
+  else if(a=="bkc")bkc();
+  else if(a=="bkr")bkr();
+  else if(a=="vok"&&c){c.vok=!c.vok;save();render()}
+  else if(a=="del"&&c){S.c=S.c.filter(x=>x!==c);open=null;save();render()}
+  else if(a=="wipe"){if(wipe){S.c=[];wipe=false;msg="Données effacées.";save()}else wipe=true;render()}
+});
+document.addEventListener("change",e=>{
+  const t=e.target;
+  const c=S.c.find(x=>x.id==t.dataset.id);
+  if(t.dataset.f&&c){c[t.dataset.f]=t.value;save();if(t.dataset.f=="langue"||t.dataset.f=="vid")render()}
+});
+document.addEventListener("input",e=>{
+  const t=e.target;
+  if(t.dataset.c){S.cfg[t.dataset.c]=t.value;save();pv()}
+});
+render();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+})();
+</script>
+</body>
+</html>
