@@ -231,8 +231,9 @@ function rPrep(){
   <label>Créneau<input data-c="creneau" value="${esc(f.creneau)}"></label></div>
   <div class="mut sm">Aperçu du message (aussi en arabe et en anglais, selon le contact)</div><div class="pv" id="pv"></div></section>
   <section><h2>Scanner un document</h2>
-  <p class="mut sm">Choisissez une photo (ou prenez-en une) ou un PDF. Le document est lu dans ce navigateur et n’est pas envoyé. Une connexion est nécessaire au premier chargement du moteur OCR.</p>
-  <label>Photo ou PDF<input id="scan-file" type="file" accept="image/*,application/pdf,.pdf" capture="environment"></label>
+  <p class="mut sm">Choisissez une photo dans la galerie ou un PDF, ou prenez une photo avec la caméra. Le document est lu dans ce navigateur et n’est pas envoyé. Une connexion est nécessaire au premier chargement du moteur OCR.</p>
+  <label>Choisir depuis la galerie ou les fichiers<input id="scan-file" type="file" accept="image/*,application/pdf,.pdf"></label>
+  <label>Ou prendre une photo<input id="scan-camera" type="file" accept="image/*" capture="environment"></label>
   <button class="btn big" id="ocr-btn" data-a="scan" ${scanBusy?"disabled":""}>${scanBusy?"Lecture en cours…":"Lire le document"}</button>
   <div id="scan-status" class="sm" role="status">${esc(scanState)}</div>
   ${scanText?`<details><summary>Texte reconnu — corriger puis réextraire</summary><textarea id="ocr-text" rows="8">${esc(scanText)}</textarea><button class="btn" data-a="extract">Réextraire les lignes</button></details>`:""}
@@ -342,7 +343,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{
   const t=e.target;
-  if(t.id=="scan-file"){scanFile=t.files&&t.files[0]||null;if(scanFile){scanState=`Document sélectionné : ${scanFile.name}`;const s=$("#scan-status");if(s)s.textContent=scanState}return}
+  if(t.id=="scan-file"||t.id=="scan-camera"){scanFile=t.files&&t.files[0]||null;if(scanFile){scanState=`Document sélectionné : ${scanFile.name}`;const s=$("#scan-status");if(s)s.textContent=scanState}return}
   const c=S.c.find(x=>x.id==t.dataset.id);
   if(t.dataset.f&&c){c[t.dataset.f]=t.value;save();if(t.dataset.f=="langue"||t.dataset.f=="vid")render()}
   if(t.dataset.scan!=null){const r=scanRows[Number(t.dataset.scan)];if(r)r[t.dataset.field]=t.value}
