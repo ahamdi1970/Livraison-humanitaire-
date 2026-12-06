@@ -60,6 +60,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 <body>
 <header><h1 id="ttl"></h1><nav id="nav"></nav></header>
 <main id="app"></main>
+<script src="ocr-table.js"></script>
 <script>
 (function(){
 const KEY="livraisons-v1";
@@ -76,7 +77,7 @@ const key=s=>(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const OCR_SRC="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
 const PDF_SRC="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-let scanFile=null,scanText="",pasteText="",scanRows=[],scanState="",scanBusy=false;
+let scanFile=null,scanText="",pasteText="",scanRows=[],scanState="",scanBusy=false,scanAttempted=false;
 
 function phone(t){let d=(t||"").replace(/[^\d+]/g,"");if(!d)return "";if(d[0]=="+")return d;if(d.startsWith("00"))return "+"+d.slice(2);if(d[0]=="0")return "+33"+d.slice(1);if(d.length==9)return "+33"+d;return d}
 const fd=l=>{const d=S.cfg.date;if(!d)return l=="ar"?"قريبًا":l=="en"?"soon":"prochainement";return new Date(d+"T12:00:00").toLocaleDateString(l=="ar"?"ar":l=="en"?"en-GB":"fr-FR",{weekday:"long",day:"numeric",month:"long"})};
@@ -112,42 +113,6 @@ function parse(txt){
     return {id:uid(),nom:g("nom").toUpperCase(),prenom:g("prenom"),adr:g("adresse"),cp:g("cp"),ville:g("ville"),tel:phone(g("tel")),porte:g("porte"),langue:/^(ar|arabe)/.test(l)?"ar":/^(en|ang)/.test(l)?"en":"fr",statut:"attente",voisin:"",note:"",sent:0};
   }).filter(c=>c.nom||c.prenom);
 }
-function parseOcr(txt){
-  const lines=txt.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),out=[];
-  if(!lines.length)return out;
-  const first=lines[0],sep=first.includes("\t")?"\t":first.includes(";")?";":first.includes("|")?"|":first.split(",").length>=6?",":null;
-  if(sep){
-    return parse(txt).map(c=>({...c,nom:c.nom||"",prenom:c.prenom||"",adr:c.adr||"",cp:c.cp||"",ville:c.ville||"",tel:c.tel||"",porte:c.porte||"",langue:c.langue||"fr"}));
-  }
-  const street=/\b(?:\d{1,4}\s*)?(?:rue|avenue|av\.?|boulevard|bd\.?|impasse|chemin|place|all[ée]e|route|r[ée]sidence|quai|cours|passage|lotissement|square|faubourg|cit[ée]|b[âa]timent|b[âa]t\.?)\b/i;
-  lines.forEach(line=>{
-    if(/\b(nom|pr[ée]nom|adresse|t[ée]l[ée]phone|t[ée]l)\b/i.test(line)&&!/\d{9,}/.test(line))return;
-    const phoneMatch=(line.match(/(?:\+?\d[\d\s().-]*\d)/g)||[]).reverse().find(x=>{const n=x.replace(/\D/g,"").length;return n>=9&&n<=15});
-    const tel=phoneMatch?phone(phoneMatch):"";
-    let remaining=phoneMatch?line.replace(phoneMatch," "):line;
-    const cpMatch=remaining.match(/\b\d{5}\b/);let cp=cpMatch?cpMatch[0]:"";
-    const cpIndex=cpMatch?cpMatch.index:remaining.length;
-    const before=remaining.slice(0,cpIndex).replace(/[;,|]+\s*$/,"").trim();
-    const ville=cpMatch?remaining.slice(cpIndex+cp.length).replace(/^[,;| ]+/,"").trim():"";
-    let nom="",prenom="",adr="";
-    const streetMatch=street.exec(before);
-    if(streetMatch){
-      const start=streetMatch.index;
-      adr=before.slice(start).replace(/^[,;| ]+/,"").trim();
-      const name=before.slice(0,start).replace(/[;,| ]+$/,"").trim();
-      const words=name.split(/\s+/).filter(Boolean);
-      if(words.length){nom=words[0].toUpperCase();prenom=words.slice(1).join(" ")}
-    }else{
-      if(before){
-        const words=before.split(/\s+/).filter(Boolean);
-        if(words.length>=3){nom=words[0].toUpperCase();prenom=words[1];adr=words.slice(2).join(" ")}
-        else nom=before;
-      }
-    }
-    if(nom||prenom||adr||tel)out.push({id:uid(),nom:nom.toUpperCase(),prenom,adr,cp,ville,tel,porte:"",langue:"fr",statut:"attente",voisin:"",note:"",sent:0});
-  });
-  return out;
-}
 function addressKey(c){return key([c.adr,c.cp,c.ville].filter(Boolean).join(" "))||`contact:${c.id}`}
 function groupByAddress(list){
   const groups=new Map();
@@ -163,9 +128,9 @@ function loadScript(src,ready){
   });
 }
 async function scanDocument(){
-  const file=scanFile||$("#scan-file")?.files?.[0],status=$("#scan-status");
+  const file=scanFile||$("#scan-file")?.files?.[0]||$("#scan-camera")?.files?.[0],status=$("#scan-status");
   if(!file){if(status)status.textContent="Choisissez une photo ou un fichier PDF.";return}
-  scanBusy=true;scanState="Chargement du moteur OCR…";
+  scanAttempted=true;scanBusy=true;scanState="Chargement du moteur OCR…";
   const button=$("#ocr-btn");if(button)button.disabled=true;
   if(status)status.textContent=scanState;
   let worker=null;
@@ -174,11 +139,8 @@ async function scanDocument(){
     worker=await window.Tesseract.createWorker("fra",1,{logger:m=>{
       if(m.status){scanState=`Lecture locale : ${m.status}${m.progress?` ${Math.round(m.progress*100)} %`:""}`;const e=$("#scan-status");if(e)e.textContent=scanState}
     }});
-    const recognize=async source=>{
-      const result=await worker.recognize(source);
-      return result.data.text;
-    };
-    let text="";
+    const recognize=async source=>(await worker.recognize(source)).data;
+    const pages=[];
     if(file.type==="application/pdf"||file.name.toLowerCase().endsWith(".pdf")){
       await loadScript(PDF_SRC,()=>!!window.pdfjsLib);
       window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -188,13 +150,15 @@ async function scanDocument(){
         const page=await pdf.getPage(pageNo),viewport=page.getViewport({scale:1.6}),canvas=document.createElement("canvas");
         canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
         await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
-        text+=`${await recognize(canvas)}\n`;
+        pages.push(await recognize(canvas));
       }
     }else if(file.type.startsWith("image/")){
-      text=await recognize(file);
+      pages.push(await recognize(file));
     }else throw new Error("Format non pris en charge. Choisissez une image ou un PDF.");
-    scanText=text.trim();scanRows=parseOcr(scanText);
-    scanState=`Texte extrait. ${scanRows.length} ligne(s) proposée(s) : vérifiez chaque champ avant import.`;
+    scanText=pages.map(page=>page.text||"").join("\n").trim();
+    const extracted=window.DeliveryOcr.extractContacts(pages);
+    scanRows=extracted.contacts.map(c=>({...c,id:uid(),porte:"",langue:"fr",statut:"attente",voisin:"",note:"",sent:0}));
+    scanState=extracted.message;
     render();
   }catch(e){
     scanState=`Échec du scan : ${e.message||"erreur inconnue"}`;
@@ -215,7 +179,7 @@ function importScanned(){
     S.c.push(c);added++;
   });
   msg=`${added} contact(s) OCR ajouté(s)`+(duplicates?`, ${duplicates} doublon(s) ignoré(s)`:"")+".";
-  scanRows=[];save();if(added)tab="contacts";render();
+  scanRows=[];scanText="";scanAttempted=false;scanFile=null;save();if(added)tab="contacts";render();
 }
 function imp(){
   const rows=parse($("#paste").value);
@@ -241,13 +205,13 @@ function rPrep(){
   </div>
   <button class="btn big" id="ocr-btn" data-a="scan" ${scanBusy?"disabled":""}>${scanBusy?"Lecture en cours…":"Lire le document"}</button>
   <div id="scan-status" class="sm" role="status">${esc(scanState)}</div>
-  ${scanText?`<details><summary>Texte reconnu — corriger puis réextraire</summary><textarea id="ocr-text" rows="8">${esc(scanText)}</textarea><button class="btn" data-a="extract">Réextraire les lignes</button></details>`:""}
-  ${scanText?`<h3>Vérifier les informations extraites</h3><p class="mut sm">Les champs sont des propositions OCR : corrigez-les. Les personnes à la même adresse seront regroupées; les SMS resteront individuels.</p>
+  ${scanText?`<details><summary>Texte OCR brut</summary><textarea id="ocr-text" rows="8" readonly>${esc(scanText)}</textarea></details>`:""}
+  ${scanAttempted?`<h3>Vérifier les informations extraites</h3><p class="mut sm">${esc(scanState)} Les personnes à la même adresse seront regroupées; les SMS resteront individuels.</p>
   ${scanRows.length?scanRows.map((r,i)=>`<div class="scan-row"><div class="grid">
   <label>Nom<input data-scan="${i}" data-field="nom" value="${esc(r.nom)}"></label><label>Prénom<input data-scan="${i}" data-field="prenom" value="${esc(r.prenom)}"></label>
   <label>Adresse<input data-scan="${i}" data-field="adr" value="${esc(r.adr)}"></label><label>Téléphone<input data-scan="${i}" data-field="tel" value="${esc(r.tel)}" inputmode="tel"></label>
   <label>Code postal<input data-scan="${i}" data-field="cp" value="${esc(r.cp)}" inputmode="numeric"></label><label>Ville<input data-scan="${i}" data-field="ville" value="${esc(r.ville)}"></label>
-  </div><button class="link danger" data-a="scan-del" data-v="${i}">Retirer cette ligne</button></div>`).join(""):`<p class="mut">Aucune ligne structurée détectée. Corrigez le texte OCR ci-dessus puis réessayez, ou importez une liste tabulée.</p>`}
+  </div><button class="link danger" data-a="scan-del" data-v="${i}">Retirer cette ligne</button></div>`).join(""):`<p class="mut">Aucune ligne fiable détectée. Aucun contact n’a été deviné. Vérifiez le document ou saisissez les bénéficiaires manuellement.</p>`}
   <button class="btn big" data-a="scan-add">Ajouter une ligne</button>
   <button class="btn big" data-a="scan-import" ${scanRows.length?"":"disabled"}>Importer les ${scanRows.length} contact(s) après vérification</button>`:""}
   </section>
@@ -336,7 +300,6 @@ document.addEventListener("click",e=>{
   else if(a=="sent"&&c){c.sent=Date.now();save();setTimeout(render,500)}
   else if(a=="imp")imp();
   else if(a=="scan")scanDocument();
-  else if(a=="extract"){scanText=$("#ocr-text").value;scanRows=parseOcr(scanText);scanState=`${scanRows.length} ligne(s) proposée(s) : vérifiez chaque champ avant import.`;render()}
   else if(a=="scan-import")importScanned();
   else if(a=="scan-add"){scanRows.push({id:uid(),nom:"",prenom:"",adr:"",cp:"",ville:"",tel:"",porte:"",langue:"fr",statut:"attente",voisin:"",note:"",sent:0});render()}
   else if(a=="scan-del"){scanRows.splice(Number(t.dataset.v),1);render()}
@@ -348,7 +311,12 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{
   const t=e.target;
-  if(t.id=="scan-file"||t.id=="scan-camera"){scanFile=t.files&&t.files[0]||null;if(scanFile){scanState=`Document sélectionné : ${scanFile.name}`;const s=$("#scan-status");if(s)s.textContent=scanState}return}
+  if(t.id=="scan-file"||t.id=="scan-camera"){
+    const other=$(t.id=="scan-file"?"#scan-camera":"#scan-file");if(other)other.value="";
+    scanFile=t.files&&t.files[0]||null;scanText="";scanRows=[];scanAttempted=false;
+    if(scanFile){scanState=`Document sélectionné : ${scanFile.name}`;const s=$("#scan-status");if(s)s.textContent=scanState}
+    return
+  }
   const c=S.c.find(x=>x.id==t.dataset.id);
   if(t.dataset.f&&c){c[t.dataset.f]=t.value;save();if(t.dataset.f=="langue"||t.dataset.f=="vid")render()}
   if(t.dataset.scan!=null){const r=scanRows[Number(t.dataset.scan)];if(r)r[t.dataset.field]=t.value}
@@ -357,7 +325,6 @@ document.addEventListener("input",e=>{
   const t=e.target;
   if(t.dataset.c){S.cfg[t.dataset.c]=t.value;save();pv()}
   if(t.id=="paste")pasteText=t.value;
-  if(t.id=="ocr-text")scanText=t.value;
   if(t.dataset.scan!=null){const r=scanRows[Number(t.dataset.scan)];if(r)r[t.dataset.field]=t.value}
 });
 render();
