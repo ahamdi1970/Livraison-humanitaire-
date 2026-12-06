@@ -51,6 +51,9 @@ input,select,textarea{display:block;width:100%;margin-top:4px;padding:11px;borde
 .scan-row label{margin:4px 0}
 .scan-row input{padding:8px}
 .address-group h2{margin-bottom:2px}
+.file-choice{position:relative;overflow:hidden;margin:6px 6px 6px 0}
+.file-choice input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.file-choice:focus-within{outline:3px solid var(--acc);outline-offset:2px}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 </style>
 </head>
@@ -232,8 +235,10 @@ function rPrep(){
   <div class="mut sm">Aperçu du message (aussi en arabe et en anglais, selon le contact)</div><div class="pv" id="pv"></div></section>
   <section><h2>Scanner un document</h2>
   <p class="mut sm">Choisissez une photo dans la galerie ou un PDF, ou prenez une photo avec la caméra. Le document est lu dans ce navigateur et n’est pas envoyé. Une connexion est nécessaire au premier chargement du moteur OCR.</p>
-  <label>Choisir depuis la galerie ou les fichiers<input id="scan-file" type="file" accept="image/*,application/pdf,.pdf"></label>
-  <label>Ou prendre une photo<input id="scan-camera" type="file" accept="image/*" capture="environment"></label>
+  <div class="acts">
+  <label class="btn file-choice">Choisir depuis la galerie<input id="scan-file" type="file" accept="image/*,application/pdf,.pdf" aria-label="Choisir une photo depuis la galerie ou un PDF"></label>
+  <label class="btn file-choice">Prendre une photo<input id="scan-camera" type="file" accept="image/*" capture="environment" aria-label="Prendre une photo avec la caméra"></label>
+  </div>
   <button class="btn big" id="ocr-btn" data-a="scan" ${scanBusy?"disabled":""}>${scanBusy?"Lecture en cours…":"Lire le document"}</button>
   <div id="scan-status" class="sm" role="status">${esc(scanState)}</div>
   ${scanText?`<details><summary>Texte reconnu — corriger puis réextraire</summary><textarea id="ocr-text" rows="8">${esc(scanText)}</textarea><button class="btn" data-a="extract">Réextraire les lignes</button></details>`:""}
